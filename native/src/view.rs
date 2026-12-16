@@ -50,16 +50,27 @@ fn style(row: &Row, project: bool) -> (I, u32) {
         (I::FolderGit, 0xbdabfb)
     }
 }
+const FAVORITES: [(&str, &str, I); 7] = [
+    ("Home", "", I::House),
+    ("Desktop", "Desktop", I::Monitor),
+    ("Downloads", "Downloads", I::Download),
+    ("Documents", "Documents", I::FileText),
+    ("Pictures", "Pictures", I::FileImage),
+    ("projects", "projects", I::Folder),
+    ("dev", "dev", I::Folder),
+];
+
 impl Browser {
     fn nav(
         &self,
-        label: &'static str,
+        label: impl Into<SharedString>,
         i: I,
         page: Page,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
+        let label = label.into();
         let active = self.page == page;
-        h().id(label)
+        h().id(label.clone())
             .rounded(px(7.))
             .h(px(35.))
             .px_3()
@@ -99,18 +110,19 @@ impl Browser {
             .child(self.nav("Projects", I::FolderGit, Page::Projects, cx))
             .child(self.nav("Dev storage", I::HardDrive, Page::Storage, cx))
             .child(caption("FAVORITES").pl_3().mt_5().mb_1());
-        for (label, dir, i) in [
-            ("Home", "", I::House),
-            ("Desktop", "Desktop", I::Monitor),
-            ("Downloads", "Downloads", I::Download),
-            ("Documents", "Documents", I::FileText),
-            ("Pictures", "Pictures", I::FileImage),
-            ("projects", "projects", I::Folder),
-            ("dev", "dev", I::Folder),
-        ] {
+        for (label, dir, i) in FAVORITES {
             let p = self.home.join(dir);
             if p.is_dir() {
                 side = side.child(self.nav(label, i, Page::Folder(p), cx));
+            }
+        }
+        if let Some(folder) = &self.settings.folder {
+            let shown = FAVORITES
+                .iter()
+                .any(|(_, dir, _)| self.home.join(dir) == *folder);
+            if !shown && folder.is_dir() {
+                let label = crate::browser::name(folder);
+                side = side.child(self.nav(label, I::Folder, Page::Folder(folder.clone()), cx));
             }
         }
         side.child(div().flex_1())
@@ -126,7 +138,7 @@ impl Browser {
                     .child(icon(I::Settings, DIM, 15.))
                     .child("Settings")
                     .child(div().flex_1())
-                    .child("⌘,")
+                    .child(format!("{},", crate::system::MOD))
                     .on_click(cx.listener(|b, _, w, cx| b.toggle_settings(w, cx))),
             )
             .child(
@@ -137,7 +149,7 @@ impl Browser {
                     .text_color(rgb(DIM))
                     .child("Quick actions")
                     .child(div().flex_1())
-                    .child("⌘K")
+                    .child(format!("{}K", crate::system::MOD))
                     .id("commands")
                     .cursor_pointer()
                     .on_click(cx.listener(|b, _, w, cx| b.toggle_palette(w, cx))),
@@ -393,7 +405,7 @@ impl Render for Browser {
                             .flex_1()
                             .child(Input::new(&self.input).appearance(false).cleanable(true)),
                     )
-                    .child(caption("⌘F")),
+                    .child(caption(&format!("{}F", crate::system::MOD))),
             );
         let mut center = v().flex_1().min_w_0().px_3().pt_2().child(
             h().px_3()
@@ -451,7 +463,10 @@ impl Render for Browser {
             .border_color(rgb(LINE))
             .child(div().size(px(6.)).rounded_full().bg(rgb(MINT)))
             .child(div().flex_1().truncate().child(self.notice.clone()))
-            .child("↑ ↓  Select      ↵  Open      ⌘R  Refresh");
+            .child(format!(
+                "↑ ↓  Select      ↵  Open      {}R  Refresh",
+                crate::system::MOD
+            ));
         h().items_stretch()
             .size_full()
             .text_size(px(13.))

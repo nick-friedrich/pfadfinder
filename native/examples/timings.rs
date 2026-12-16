@@ -9,7 +9,7 @@ async fn main() {
     let home = std::env::home_dir().unwrap();
     let tmp = tempfile::tempdir().unwrap();
     let app = catalog::boot(tmp.path()).await.unwrap();
-    let data = projects::discover(&home);
+    let data = projects::discover(&home, None);
     let snapshots = || {
         data.projects
             .iter()
@@ -66,7 +66,7 @@ async fn main() {
         );
     }
     for i in 0..=5 {
-        time!("discover", i, projects::discover(&home).paths.len());
+        time!("discover", i, projects::discover(&home, None).paths.len());
         time!("stack_git", i, snapshots().len());
     }
 }

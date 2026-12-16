@@ -110,11 +110,7 @@ impl Browser {
                 self.go(Page::Folder(path), w, cx)
             }
             Choice::Path(path, false, _) => {
-                if let Err(e) = std::process::Command::new("/usr/bin/open")
-                    .arg("-R")
-                    .arg(path)
-                    .spawn()
-                {
+                if let Err(e) = crate::system::reveal(&path) {
                     self.notice = e.to_string()
                 }
             }
@@ -154,7 +150,7 @@ impl Browser {
                     self.action_title(t).to_string(),
                     i,
                     if t == "Settings" {
-                        "⌘,".into()
+                        format!("{},", crate::system::MOD)
                     } else if matches!(t, "Projects" | "Developer storage") {
                         "Go to".into()
                     } else {

@@ -5,12 +5,13 @@ use pfadfinder_core::{
     projects::{self, Project},
     storage::{self, Artifact},
 };
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 
 pub enum Request {
     Trash(crate::trash::Target),
     SaveApps(&'static str, &'static str),
+    SetFolder(Option<PathBuf>),
     Launch(&'static str, PathBuf, bool),
     Search(String),
     Refresh,
@@ -22,6 +23,7 @@ pub enum Request {
 pub enum Update {
     Trashed(PathBuf),
     Apps(String, String),
+    Folder(Option<PathBuf>),
     Hits(String, Vec<(String, bool, bool)>),
     Projects(Vec<Project>, bool),
     Files(Vec<Entry>, u64, usize),
@@ -44,7 +46,7 @@ pub fn start(home: PathBuf) -> (UnboundedSender<Request>, UnboundedReceiver<Upda
 }
 
 async fn run(home: PathBuf, mut work: UnboundedReceiver<Request>, output: UnboundedSender<Update>) {
-    let database = home.join("Library/Application Support/de.nick-friedrich.pfadfinder.native");
+    let database = crate::system::data_dir(&home);
     #[cfg(feature = "desktop-bench")]
     let database = std::env::var_os("PFADFINDER_BENCH_DB")
         .map(PathBuf::from)
@@ -65,12 +67,20 @@ async fn run(home: PathBuf, mut work: UnboundedReceiver<Request>, output: Unboun
             let _ = output.send(Update::Error(e.to_string()));
         }
     }
+    let mut folder = match app.scope(catalog::projects_folder).await {
+        Ok(path) => path.map(PathBuf::from),
+        Err(e) => {
+            let _ = output.send(Update::Error(e.to_string()));
+            None
+        }
+    };
+    let _ = output.send(Update::Folder(folder.clone()));
     let cached = app.scope(catalog::list).await.unwrap_or_default();
     let _ = output.send(Update::Projects(cached, false));
     let mut index = std::sync::Arc::new(projects::Catalog::default());
     let mut pending = false;
     let mut repeat = false;
-    let (done, mut results) = unbounded_channel::<(Vec<Project>, projects::Catalog)>();
+    let (done, mut results) = unbounded_channel::<Discovered>();
     loop {
         let request = tokio::select! {
             Some((items,catalog)) = results.recv() => {
@@ -107,19 +117,25 @@ async fn run(home: PathBuf, mut work: UnboundedReceiver<Request>, output: Unboun
                     }
                 });
             }
-            Request::Refresh if !pending => {
-                pending = true;
-                let home = home.clone();
-                let tx = done.clone();
-                tokio::task::spawn_blocking(move || {
-                    let c = projects::discover(&home);
-                    let projects = c.projects.iter().cloned().map(projects::project).collect();
-                    let _ = tx.send((projects, c));
-                });
+            Request::SetFolder(path) => {
+                let text = path.as_ref().map(|p| p.to_string_lossy().into_owned());
+                match app
+                    .scope(async || catalog::save_projects_folder(text.as_deref()).await)
+                    .await
+                {
+                    Ok(()) => {
+                        folder = path;
+                        let _ = out.send(Update::Folder(folder.clone()));
+                        rescan(&mut pending, &mut repeat, &home, &folder, &done);
+                    }
+                    Err(err) => {
+                        let _ = out.send(Update::Error(format!(
+                            "Could not save the projects folder. {err}"
+                        )));
+                    }
+                }
             }
-            Request::Refresh => {
-                repeat = true;
-            }
+            Request::Refresh => rescan(&mut pending, &mut repeat, &home, &folder, &done),
             Request::Trash(target) => match target.execute(&home) {
                 Ok(path) => {
                     std::sync::Arc::make_mut(&mut index)
@@ -172,4 +188,26 @@ async fn run(home: PathBuf, mut work: UnboundedReceiver<Request>, output: Unboun
             }
         }
     }
+}
+
+type Discovered = (Vec<Project>, projects::Catalog);
+
+/// Starts a scan, or asks for another one once the running scan finishes.
+fn rescan(
+    pending: &mut bool,
+    repeat: &mut bool,
+    home: &Path,
+    folder: &Option<PathBuf>,
+    done: &UnboundedSender<Discovered>,
+) {
+    if std::mem::replace(pending, true) {
+        *repeat = true;
+        return;
+    }
+    let (home, folder, tx) = (home.to_path_buf(), folder.clone(), done.clone());
+    tokio::task::spawn_blocking(move || {
+        let c = projects::discover(&home, folder.as_deref());
+        let projects = c.projects.iter().cloned().map(projects::project).collect();
+        let _ = tx.send((projects, c));
+    });
 }

@@ -6,7 +6,6 @@ use gpui::{Context, PromptButton, PromptLevel, Window};
 use std::{
     os::unix::fs::MetadataExt,
     path::{Path, PathBuf},
-    process::Command,
 };
 
 #[derive(PartialEq, Debug)]
@@ -19,7 +18,7 @@ pub struct Target {
 impl Target {
     fn inspect(path: &Path, home: &Path) -> Result<Self, String> {
         let changed = "Item changed. Refresh and try again.";
-        let data = home.join("Library/Application Support/de.nick-friedrich.pfadfinder.native");
+        let data = crate::system::data_dir(home);
         if !path.starts_with(home)
             || path == home
             || path.canonicalize().as_deref().ok() != Some(path)
@@ -47,16 +46,7 @@ impl Target {
     }
     pub fn execute(self, home: &Path) -> Result<PathBuf, String> {
         self.validate(home)?;
-        let output = Command::new("/usr/bin/trash")
-            .arg(&self.path)
-            .output()
-            .map_err(|e| e.to_string())?;
-        if !output.status.success() {
-            return Err(format!(
-                "Could not move to Trash. {}",
-                String::from_utf8_lossy(&output.stderr).trim()
-            ));
-        }
+        crate::system::trash(&self.path)?;
         Ok(self.path)
     }
 }
@@ -112,7 +102,7 @@ mod tests {
     use super::Target;
     use std::{fs, os::unix::fs::symlink};
     #[test]
-    #[ignore = "moves a disposable fixture folder into macOS Trash"]
+    #[ignore = "moves a disposable fixture folder into the Trash"]
     fn trash_fixture() {
         let temp = tempfile::tempdir().unwrap();
         let home = temp.path().canonicalize().unwrap();

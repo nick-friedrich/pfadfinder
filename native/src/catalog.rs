@@ -41,6 +41,29 @@ pub async fn save_apps(terminal: &str, editor: &str) -> laravel::Result<()> {
     Ok(())
 }
 
+#[model]
+pub struct ProjectFolder {
+    pub id: u64,
+    pub path: String,
+}
+/// The chosen projects folder, or `None` to scan the default roots.
+pub async fn projects_folder() -> laravel::Result<Option<String>> {
+    Ok(ProjectFolder::query()
+        .get()
+        .await?
+        .into_iter()
+        .next()
+        .map(|f| f.path))
+}
+pub async fn save_projects_folder(path: Option<&str>) -> laravel::Result<()> {
+    let db = db::default_connection()?;
+    match path {
+        Some(path) => db.query("INSERT INTO project_folders(id,path) VALUES(1,?) ON CONFLICT(id) DO UPDATE SET path=excluded.path").bind(path.to_owned()).statement().await?,
+        None => db.query("DELETE FROM project_folders").statement().await?,
+    };
+    Ok(())
+}
+
 pub async fn boot(folder: &Path) -> laravel::Result<Application> {
     std::fs::create_dir_all(folder)?;
     let options = SqliteConnectOptions::new()
@@ -136,6 +159,9 @@ mod tests {
             assert!(preferences().await.unwrap().is_none());
             save_apps("Terminal", "VS Code").await.unwrap();
             save_apps("Ghostty", "Zed").await.unwrap();
+            assert!(projects_folder().await.unwrap().is_none());
+            save_projects_folder(Some("/tmp/a")).await.unwrap();
+            save_projects_folder(Some("/tmp/b")).await.unwrap();
         })
         .await;
         drop(app);
@@ -148,6 +174,9 @@ mod tests {
                 ("Ghostty", "Zed")
             );
             assert_eq!(list().await.unwrap()[0].path, Path::new("beta"));
+            assert_eq!(projects_folder().await.unwrap().as_deref(), Some("/tmp/b"));
+            save_projects_folder(None).await.unwrap();
+            assert!(projects_folder().await.unwrap().is_none());
             sync(&items[..1]).await.unwrap();
             assert_eq!(list().await.unwrap().len(), 1);
         })

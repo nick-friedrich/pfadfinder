@@ -12,13 +12,15 @@ pub fn convert(src: &Path, format: &str) -> Result<PathBuf> {
         .suffix(&format!(".{ext}"))
         .tempfile_in(dir)
         .map_err(err)?;
-    let output = Command::new("/usr/bin/sips")
-        .args(["-s", "format", format])
-        .arg(src)
-        .arg("--out")
-        .arg(tmp.path())
+    let output = image_command(src, tmp.path(), format)
         .output()
-        .map_err(err)?;
+        .map_err(|e| {
+            if e.kind() == std::io::ErrorKind::NotFound && cfg!(not(target_os = "macos")) {
+                "Could not convert this image. Install ImageMagick.".into()
+            } else {
+                err(e)
+            }
+        })?;
     if !output.status.success() || tmp.path().metadata().map_err(err)?.len() == 0 {
         return Err("Could not convert this image".into());
     }
@@ -37,4 +39,22 @@ pub fn convert(src: &Path, format: &str) -> Result<PathBuf> {
         }
     }
     Err("Too many existing copies".into())
+}
+
+#[cfg(target_os = "macos")]
+fn image_command(src: &Path, dest: &Path, format: &str) -> Command {
+    let mut cmd = Command::new("/usr/bin/sips");
+    cmd.args(["-s", "format", format])
+        .arg(src)
+        .arg("--out")
+        .arg(dest);
+    cmd
+}
+
+/// ImageMagick picks the output format from the destination's extension.
+#[cfg(not(target_os = "macos"))]
+fn image_command(src: &Path, dest: &Path, _format: &str) -> Command {
+    let mut cmd = Command::new("magick");
+    cmd.arg(src).arg(dest);
+    cmd
 }
