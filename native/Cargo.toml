@@ -20,8 +20,8 @@ gpui = {version="=0.3.0", optional=true}
 gpui_platform = { version = "=0.3.0", optional=true, features=["font-kit","runtime_shaders"] }
 gpui-kit-assets = {version="=1.0.0", optional=true}
 gpui-component = {version="=1.0.0", optional=true}
-laravel-rust = { version = "=0.2.0", default-features = false, features = ["database-sqlite"] }
-laravel_database = {package="laravel-rust-database",version="=0.2.0",features=["database-sqlite"]}
+laravel-rust = { version = "=0.4.0", default-features = false, features = ["database-sqlite"] }
+laravel_database = {package="laravel-rust-database",version="=0.4.0",features=["database-sqlite"]}
 tokio = {version="1", features=["sync", "rt-multi-thread","macros"]}
 serde = {version="1", features=["derive"]}
 [dev-dependencies]

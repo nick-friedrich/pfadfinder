@@ -1,7 +1,10 @@
 use laravel::{
     Application,
-    config::{Env, database::ConnectionConfig},
-    db::{self, sqlx::sqlite::SqliteConnectOptions},
+    config::{
+        Env,
+        database::{ConnectionConfig, SqliteOptions},
+    },
+    db,
     model::{BelongsTo, model},
 };
 use laravel_database::db::migrations::Migrator;
@@ -43,7 +46,7 @@ pub async fn save_apps(terminal: &str, editor: &str) -> laravel::Result<()> {
 
 pub async fn boot(folder: &Path) -> laravel::Result<Application> {
     std::fs::create_dir_all(folder)?;
-    let options = SqliteConnectOptions::new()
+    let options = SqliteOptions::new()
         .filename(folder.join("catalog.sqlite"))
         .create_if_missing(true);
     let app = Application::configure()
