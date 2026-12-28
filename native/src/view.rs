@@ -1,6 +1,6 @@
 use crate::browser::{Browser, Page, Row, bytes, name};
 use gpui::{prelude::*, *};
-use gpui_component::input::Input;
+use gpui_component::{TitleBar, input::Input};
 use gpui_kit_assets::IconName as I;
 pub(super) const BASE: u32 = 0x141619;
 pub(super) const SIDE: u32 = 0x1b1e22;
@@ -10,6 +10,33 @@ pub(super) const DIM: u32 = 0x9ca5b3;
 pub(super) const MINT: u32 = 0x7ae1bd;
 pub(super) fn h() -> Div {
     div().flex().flex_row().items_center()
+}
+/// A strip at the top of the window that moves it.
+///
+/// macOS handles the drag and draws the window buttons. On Linux the app does both: `buttons` adds
+/// minimize, maximize and close, unless the compositor already draws a title bar.
+fn titlebar(id: &'static str, height: Pixels, buttons: bool, content: Div) -> Div {
+    let strip = div().flex_shrink_0();
+    if cfg!(target_os = "macos") {
+        strip.child(
+            div()
+                .h(height)
+                .window_control_area(WindowControlArea::Drag)
+                .child(content),
+        )
+    } else {
+        strip.child(
+            div().id(id).child(
+                TitleBar::new()
+                    .window_controls(buttons)
+                    .h(height)
+                    .p_0()
+                    .border_0()
+                    .bg(transparent_black())
+                    .child(content),
+            ),
+        )
+    }
 }
 pub(super) fn v() -> Div {
     div().flex().flex_col()
@@ -92,11 +119,7 @@ impl Browser {
             .border_color(rgb(LINE))
             .px_3()
             .gap_1()
-            .child(
-                div()
-                    .h(px(49.))
-                    .window_control_area(WindowControlArea::Drag),
-            )
+            .child(titlebar("sidebar-titlebar", px(49.), false, div()))
             .child(
                 h().px_2()
                     .gap_2()
@@ -366,18 +389,16 @@ impl Render for Browser {
                     .when(enabled, |d| {
                         d.cursor_pointer()
                             .hover(|d| d.bg(rgb(LINE)))
+                            // Pressing a button must not drag or maximize the window.
+                            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                             .on_click(cx.listener(move |b, _, w, cx| b.navigate(direction, w, cx)))
                     }),
             );
         }
         let header = h()
-            .h(px(55.))
-            .flex_shrink_0()
+            .size_full()
             .gap_3()
             .px_4()
-            .border_b_1()
-            .border_color(rgb(LINE))
-            .window_control_area(WindowControlArea::Drag)
             .child(navigation)
             .child(
                 div()
@@ -399,6 +420,7 @@ impl Render for Browser {
                     .gap_2()
                     .bg(rgb(0x24272c))
                     .rounded(px(8.))
+                    .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                     .child(icon(I::Search, DIM, 15.))
                     .child(
                         div()
@@ -485,7 +507,11 @@ impl Render for Browser {
             .child(
                 v().flex_1()
                     .min_w_0()
-                    .child(header)
+                    .child(
+                        titlebar("header-titlebar", px(54.), true, header)
+                            .border_b_1()
+                            .border_color(rgb(LINE)),
+                    )
                     .child(
                         h().items_stretch()
                             .flex_1()
