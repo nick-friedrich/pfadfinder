@@ -56,5 +56,11 @@ fn run_converter(src: &Path, dest: &Path, _format: &str) -> std::io::Result<Outp
     // `dest` instead of `dest` itself.
     let mut first = src.as_os_str().to_owned();
     first.push("[0]");
-    Command::new("magick").arg(&first).arg(dest).output()
+    // ImageMagick 6, still packaged by some distributions, only has `convert`.
+    match Command::new("magick").arg(&first).arg(dest).output() {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            Command::new("convert").arg(&first).arg(dest).output()
+        }
+        other => other,
+    }
 }

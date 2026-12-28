@@ -38,7 +38,7 @@ The app also builds on Linux and runs in a Wayland session (X11 is not supported
 cargo run --release -p pfadfinder-native
 ```
 
-On Linux, shortcuts use Ctrl instead of ⌘. Files open with `xdg-open`, Reveal uses the file manager's FileManager1 interface, Move to Trash uses `gio trash` (or `trash-put` from trash-cli), and image conversion needs ImageMagick. Terminals and editors are found by their executables in `PATH`. The catalog lives in `$XDG_DATA_HOME/pfadfinder` (default `~/.local/share/pfadfinder`).
+On Linux, shortcuts use Ctrl instead of ⌘. Files open with `xdg-open`, Reveal uses the file manager's FileManager1 interface, Move to Trash uses `gio trash` (or `trash-put` from trash-cli), and image conversion needs ImageMagick (6 or 7). Terminals and editors are found by their executables in `PATH`. The catalog lives in `$XDG_DATA_HOME/pfadfinder` (default `~/.local/share/pfadfinder`).
 
 ## Local data
 
