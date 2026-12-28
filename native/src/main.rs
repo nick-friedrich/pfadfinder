@@ -40,6 +40,8 @@ fn main() {
                 WindowOptions {
                     window_bounds: Some(WindowBounds::Windowed(bounds)),
                     window_min_size: Some(size(px(940.), px(540.))),
+                    // Wayland desktops look up the name and icon in the .desktop file with this name.
+                    app_id: Some("de.nick-friedrich.pfadfinder.native".into()),
                     titlebar: Some(TitlebarOptions {
                         title: Some("Pfadfinder".into()),
                         appears_transparent: true,
