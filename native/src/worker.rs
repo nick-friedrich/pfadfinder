@@ -13,6 +13,7 @@ pub enum Request {
     SaveApps(&'static str, &'static str),
     SetFolder(Option<PathBuf>),
     Launch(&'static str, PathBuf, bool),
+    Reveal(PathBuf),
     Search(String),
     Refresh,
     Visit(PathBuf),
@@ -114,6 +115,14 @@ async fn run(home: PathBuf, mut work: UnboundedReceiver<Request>, output: Unboun
                 tokio::task::spawn_blocking(move || {
                     if let Err(e) = crate::settings::launch(name, &home, &path, folder) {
                         let _ = out.send(Update::Error(e));
+                    }
+                });
+            }
+            Request::Reveal(path) => {
+                // Waits for the file manager's D-Bus reply, which can take seconds.
+                tokio::task::spawn_blocking(move || {
+                    if let Err(e) = crate::system::reveal(&path) {
+                        let _ = out.send(Update::Error(e.to_string()));
                     }
                 });
             }

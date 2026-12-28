@@ -354,6 +354,12 @@ impl Browser {
             self.show_page(page, w, cx)
         }
     }
+    /// Shows an item in the file manager from the worker, so a slow reply can't freeze the window.
+    pub fn reveal(&mut self, path: PathBuf) {
+        if self.jobs.send(Request::Reveal(path)).is_err() {
+            self.notice = "File manager unavailable".into()
+        }
+    }
     pub fn act(&mut self, cmd: &str, w: &mut Window, cx: &mut Context<Self>) {
         self.commands = false;
         let Some(row) = self.rows.get(self.selected).cloned() else {
@@ -399,13 +405,9 @@ impl Browser {
                     self.notice = "App launcher unavailable".into()
                 }
             }
+            "Reveal" => self.reveal(row.path),
             _ => {
-                let result = if cmd == "Reveal" {
-                    crate::system::reveal(&row.path)
-                } else {
-                    crate::system::open(&row.path)
-                };
-                if let Err(e) = result {
+                if let Err(e) = crate::system::open(&row.path) {
                     self.notice = e.to_string()
                 }
             }

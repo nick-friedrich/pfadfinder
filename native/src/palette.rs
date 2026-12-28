@@ -109,11 +109,7 @@ impl Browser {
                 }
                 self.go(Page::Folder(path), w, cx)
             }
-            Choice::Path(path, false, _) => {
-                if let Err(e) = crate::system::reveal(&path) {
-                    self.notice = e.to_string()
-                }
-            }
+            Choice::Path(path, false, _) => self.reveal(path),
         }
     }
     pub fn palette_view(&self, cx: &mut Context<Self>) -> impl IntoElement {

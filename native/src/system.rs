@@ -33,7 +33,8 @@ pub fn open(path: &Path) -> std::io::Result<()> {
     }
 }
 
-/// Shows an item in the file manager.
+/// Shows an item in the file manager. Blocks until the file manager answers, so call it off the
+/// UI thread.
 pub fn reveal(path: &Path) -> std::io::Result<()> {
     if cfg!(target_os = "macos") {
         Command::new("/usr/bin/open")
