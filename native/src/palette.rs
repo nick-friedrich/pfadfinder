@@ -109,15 +109,7 @@ impl Browser {
                 }
                 self.go(Page::Folder(path), w, cx)
             }
-            Choice::Path(path, false, _) => {
-                if let Err(e) = std::process::Command::new("/usr/bin/open")
-                    .arg("-R")
-                    .arg(path)
-                    .spawn()
-                {
-                    self.notice = e.to_string()
-                }
-            }
+            Choice::Path(path, false, _) => self.reveal(path),
         }
     }
     pub fn palette_view(&self, cx: &mut Context<Self>) -> impl IntoElement {
@@ -154,7 +146,7 @@ impl Browser {
                     self.action_title(t).to_string(),
                     i,
                     if t == "Settings" {
-                        "⌘,".into()
+                        format!("{},", crate::system::MOD)
                     } else if matches!(t, "Projects" | "Developer storage") {
                         "Go to".into()
                     } else {

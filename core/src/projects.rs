@@ -88,11 +88,22 @@ pub fn project(path: PathBuf) -> Project {
     }
 }
 
-pub fn discover(home: &Path) -> Catalog {
+/// Folders scanned when no projects folder has been chosen.
+pub const DEFAULT_ROOTS: [&str; 5] = ["projects", "dev", "Developer", "Code", "src"];
+
+/// Scans `folder`, or the default roots in `home` when it is `None`.
+pub fn discover(home: &Path, folder: Option<&Path>) -> Catalog {
     let mut c = Catalog::default();
-    for name in ["projects", "dev", "Developer", "Code", "src"] {
-        let root = home.join(name);
-        if !root.is_dir() || root.is_symlink() {
+    let roots: Vec<PathBuf> = match folder {
+        Some(folder) => vec![folder.to_path_buf()],
+        None => DEFAULT_ROOTS
+            .iter()
+            .map(|name| home.join(name))
+            .filter(|root| !root.is_symlink())
+            .collect(),
+    };
+    for root in roots {
+        if !root.is_dir() {
             continue;
         }
         let mut walk = WalkDir::new(root).min_depth(1).into_iter();

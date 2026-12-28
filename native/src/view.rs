@@ -1,6 +1,6 @@
 use crate::browser::{Browser, Page, Row, bytes, name};
 use gpui::{prelude::*, *};
-use gpui_component::input::Input;
+use gpui_component::{TitleBar, input::Input};
 use gpui_kit_assets::IconName as I;
 pub(super) const BASE: u32 = 0x141619;
 pub(super) const SIDE: u32 = 0x1b1e22;
@@ -10,6 +10,33 @@ pub(super) const DIM: u32 = 0x9ca5b3;
 pub(super) const MINT: u32 = 0x7ae1bd;
 pub(super) fn h() -> Div {
     div().flex().flex_row().items_center()
+}
+/// A strip at the top of the window that moves it.
+///
+/// macOS handles the drag and draws the window buttons. On Linux the app does both: `buttons` adds
+/// minimize, maximize and close, unless the compositor already draws a title bar.
+fn titlebar(id: &'static str, height: Pixels, buttons: bool, content: Div) -> Div {
+    let strip = div().flex_shrink_0();
+    if cfg!(target_os = "macos") {
+        strip.child(
+            div()
+                .h(height)
+                .window_control_area(WindowControlArea::Drag)
+                .child(content),
+        )
+    } else {
+        strip.child(
+            div().id(id).child(
+                TitleBar::new()
+                    .window_controls(buttons)
+                    .h(height)
+                    .p_0()
+                    .border_0()
+                    .bg(transparent_black())
+                    .child(content),
+            ),
+        )
+    }
 }
 pub(super) fn v() -> Div {
     div().flex().flex_col()
@@ -50,16 +77,27 @@ fn style(row: &Row, project: bool) -> (I, u32) {
         (I::FolderGit, 0xbdabfb)
     }
 }
+const FAVORITES: [(&str, &str, I); 7] = [
+    ("Home", "", I::House),
+    ("Desktop", "Desktop", I::Monitor),
+    ("Downloads", "Downloads", I::Download),
+    ("Documents", "Documents", I::FileText),
+    ("Pictures", "Pictures", I::FileImage),
+    ("projects", "projects", I::Folder),
+    ("dev", "dev", I::Folder),
+];
+
 impl Browser {
     fn nav(
         &self,
-        label: &'static str,
+        label: impl Into<SharedString>,
         i: I,
         page: Page,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
+        let label = label.into();
         let active = self.page == page;
-        h().id(label)
+        h().id(label.clone())
             .rounded(px(7.))
             .h(px(35.))
             .px_3()
@@ -81,11 +119,7 @@ impl Browser {
             .border_color(rgb(LINE))
             .px_3()
             .gap_1()
-            .child(
-                div()
-                    .h(px(49.))
-                    .window_control_area(WindowControlArea::Drag),
-            )
+            .child(titlebar("sidebar-titlebar", px(49.), false, div()))
             .child(
                 h().px_2()
                     .gap_2()
@@ -99,18 +133,19 @@ impl Browser {
             .child(self.nav("Projects", I::FolderGit, Page::Projects, cx))
             .child(self.nav("Dev storage", I::HardDrive, Page::Storage, cx))
             .child(caption("FAVORITES").pl_3().mt_5().mb_1());
-        for (label, dir, i) in [
-            ("Home", "", I::House),
-            ("Desktop", "Desktop", I::Monitor),
-            ("Downloads", "Downloads", I::Download),
-            ("Documents", "Documents", I::FileText),
-            ("Pictures", "Pictures", I::FileImage),
-            ("projects", "projects", I::Folder),
-            ("dev", "dev", I::Folder),
-        ] {
+        for (label, dir, i) in FAVORITES {
             let p = self.home.join(dir);
             if p.is_dir() {
                 side = side.child(self.nav(label, i, Page::Folder(p), cx));
+            }
+        }
+        if let Some(folder) = &self.settings.folder {
+            let shown = FAVORITES
+                .iter()
+                .any(|(_, dir, _)| self.home.join(dir) == *folder);
+            if !shown && folder.is_dir() {
+                let label = crate::browser::name(folder);
+                side = side.child(self.nav(label, I::Folder, Page::Folder(folder.clone()), cx));
             }
         }
         side.child(div().flex_1())
@@ -126,7 +161,7 @@ impl Browser {
                     .child(icon(I::Settings, DIM, 15.))
                     .child("Settings")
                     .child(div().flex_1())
-                    .child("⌘,")
+                    .child(format!("{},", crate::system::MOD))
                     .on_click(cx.listener(|b, _, w, cx| b.toggle_settings(w, cx))),
             )
             .child(
@@ -137,7 +172,7 @@ impl Browser {
                     .text_color(rgb(DIM))
                     .child("Quick actions")
                     .child(div().flex_1())
-                    .child("⌘K")
+                    .child(format!("{}K", crate::system::MOD))
                     .id("commands")
                     .cursor_pointer()
                     .on_click(cx.listener(|b, _, w, cx| b.toggle_palette(w, cx))),
@@ -354,18 +389,16 @@ impl Render for Browser {
                     .when(enabled, |d| {
                         d.cursor_pointer()
                             .hover(|d| d.bg(rgb(LINE)))
+                            // Pressing a button must not drag or maximize the window.
+                            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                             .on_click(cx.listener(move |b, _, w, cx| b.navigate(direction, w, cx)))
                     }),
             );
         }
         let header = h()
-            .h(px(55.))
-            .flex_shrink_0()
+            .size_full()
             .gap_3()
             .px_4()
-            .border_b_1()
-            .border_color(rgb(LINE))
-            .window_control_area(WindowControlArea::Drag)
             .child(navigation)
             .child(
                 div()
@@ -387,13 +420,14 @@ impl Render for Browser {
                     .gap_2()
                     .bg(rgb(0x24272c))
                     .rounded(px(8.))
+                    .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                     .child(icon(I::Search, DIM, 15.))
                     .child(
                         div()
                             .flex_1()
                             .child(Input::new(&self.input).appearance(false).cleanable(true)),
                     )
-                    .child(caption("⌘F")),
+                    .child(caption(&format!("{}F", crate::system::MOD))),
             );
         let mut center = v().flex_1().min_w_0().px_3().pt_2().child(
             h().px_3()
@@ -451,7 +485,10 @@ impl Render for Browser {
             .border_color(rgb(LINE))
             .child(div().size(px(6.)).rounded_full().bg(rgb(MINT)))
             .child(div().flex_1().truncate().child(self.notice.clone()))
-            .child("↑ ↓  Select      ↵  Open      ⌘R  Refresh");
+            .child(format!(
+                "↑ ↓  Select      ↵  Open      {}R  Refresh",
+                crate::system::MOD
+            ));
         h().items_stretch()
             .size_full()
             .text_size(px(13.))
@@ -470,7 +507,11 @@ impl Render for Browser {
             .child(
                 v().flex_1()
                     .min_w_0()
-                    .child(header)
+                    .child(
+                        titlebar("header-titlebar", px(54.), true, header)
+                            .border_b_1()
+                            .border_color(rgb(LINE)),
+                    )
                     .child(
                         h().items_stretch()
                             .flex_1()

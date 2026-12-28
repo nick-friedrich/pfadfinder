@@ -5,6 +5,7 @@ mod history;
 mod metrics;
 mod palette;
 mod settings;
+mod system;
 #[cfg(feature = "desktop-takes")]
 mod takes;
 mod trash;
@@ -16,6 +17,13 @@ use gpui_component::{Root, Theme, ThemeMode};
 use gpui_kit_assets::AllAssets;
 
 fn main() {
+    // Without a display server GPUI starts headless and the app runs with no window.
+    #[cfg(target_os = "linux")]
+    if std::env::var_os("WAYLAND_DISPLAY").is_none() && std::env::var_os("WAYLAND_SOCKET").is_none()
+    {
+        eprintln!("Pfadfinder needs a Wayland session: WAYLAND_DISPLAY is not set.");
+        std::process::exit(1);
+    }
     gpui_platform::application()
         .with_assets(AllAssets)
         .run(|cx| {
@@ -32,6 +40,8 @@ fn main() {
                 WindowOptions {
                     window_bounds: Some(WindowBounds::Windowed(bounds)),
                     window_min_size: Some(size(px(940.), px(540.))),
+                    // Wayland desktops look up the name and icon in the .desktop file with this name.
+                    app_id: Some("de.nick-friedrich.pfadfinder.native".into()),
                     titlebar: Some(TitlebarOptions {
                         title: Some("Pfadfinder".into()),
                         appears_transparent: true,

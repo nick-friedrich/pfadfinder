@@ -30,9 +30,23 @@ open "target/Pfadfinder Native.app"
 
 Run `cargo test --workspace --locked` for the standard tests. The packaging script signs locally by default. To preserve macOS permissions across rebuilds, set `PFADFINDER_SIGNING_IDENTITY` to your own Apple Development identity.
 
+### Linux
+
+The app also builds on Linux and runs in a Wayland session (X11 is not supported). Install libxkbcommon, Wayland and a Vulkan driver (on Arch: `libxkbcommon wayland vulkan-icd-loader` and your GPU's Vulkan driver), then run:
+
+```sh
+cargo run --release -p pfadfinder-native
+```
+
+To add Pfadfinder to the applications menu, with its name and icon in the dock and window switcher, run `./install-linux.sh`. It builds a release and installs it for your user under `~/.local`.
+
+Where the desktop draws no title bar, such as on GNOME, Pfadfinder shows its own window buttons, in the order set in the desktop's settings.
+
+On Linux, shortcuts use Ctrl instead of ⌘. Files open with `xdg-open`, Reveal uses the file manager's FileManager1 interface, Move to Trash uses `gio trash` (or `trash-put` from trash-cli), and image conversion needs ImageMagick (6 or 7). Terminals and editors are found by their executables in `PATH`. The catalog lives in `$XDG_DATA_HOME/pfadfinder` (default `~/.local/share/pfadfinder`).
+
 ## Local data
 
-Pfadfinder scans ~/projects, ~/dev, ~/Developer, ~/Code and ~/src and runs Git status in discovered repositories. Use it with trusted workspaces. Project metadata, app preferences and recent visits live in a local SQLite database. macOS may ask for access when you visit protected folders.
+By default Pfadfinder scans ~/projects, ~/dev, ~/Developer, ~/Code and ~/src. To scan a different folder, choose it under Projects folder in Settings; Automatic goes back to the defaults. Pfadfinder runs Git status in discovered repositories. Use it with trusted workspaces. Project metadata, app preferences and recent visits live in a local SQLite database. macOS may ask for access when you visit protected folders.
 
 ## Using Pfadfinder
 

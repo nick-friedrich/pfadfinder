@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Pfadfinder
+GenericName=File Browser
+Comment=Browse files and developer projects
+Exec=pfadfinder-native
+Icon=de.nick-friedrich.pfadfinder.native
+Categories=System;FileTools;FileManager;
+Keywords=files;folders;projects;search;
+StartupNotify=true
+Terminal=false

@@ -7,7 +7,7 @@ use pfadfinder_core::{
     search,
     storage::Artifact,
 };
-use std::{path::PathBuf, process::Command, sync::atomic::Ordering};
+use std::{path::PathBuf, sync::atomic::Ordering};
 
 #[derive(Clone, PartialEq)]
 pub enum Page {
@@ -127,6 +127,10 @@ impl Browser {
         match change {
             Update::Apps(t, e) => {
                 self.settings.restore(&t, &e);
+                return;
+            }
+            Update::Folder(folder) => {
+                self.settings.folder = folder;
                 return;
             }
             Update::Hits(q, hits) => {
@@ -350,6 +354,12 @@ impl Browser {
             self.show_page(page, w, cx)
         }
     }
+    /// Shows an item in the file manager from the worker, so a slow reply can't freeze the window.
+    pub fn reveal(&mut self, path: PathBuf) {
+        if self.jobs.send(Request::Reveal(path)).is_err() {
+            self.notice = "File manager unavailable".into()
+        }
+    }
     pub fn act(&mut self, cmd: &str, w: &mut Window, cx: &mut Context<Self>) {
         self.commands = false;
         let Some(row) = self.rows.get(self.selected).cloned() else {
@@ -395,13 +405,9 @@ impl Browser {
                     self.notice = "App launcher unavailable".into()
                 }
             }
+            "Reveal" => self.reveal(row.path),
             _ => {
-                let mut open = Command::new("/usr/bin/open");
-                if cmd == "Reveal" {
-                    open.arg("-R");
-                }
-                let path = &row.path;
-                if let Err(e) = open.arg(path).spawn() {
+                if let Err(e) = crate::system::open(&row.path) {
                     self.notice = e.to_string()
                 }
             }
@@ -410,8 +416,10 @@ impl Browser {
     }
     pub fn key(&mut self, e: &KeyDownEvent, w: &mut Window, cx: &mut Context<Self>) {
         let k = &e.keystroke;
-        if self.settings.visible || (k.modifiers.platform && k.key == ",") {
-            match (k.modifiers.platform, k.key.as_str()) {
+        // Command on macOS, Control on Linux.
+        let primary = k.modifiers.secondary(cx);
+        if self.settings.visible || (primary && k.key == ",") {
+            match (primary, k.key.as_str()) {
                 (true, "q") => cx.quit(),
                 (true, ",") | (_, "escape" | "enter") => self.toggle_settings(w, cx),
                 _ => {}
@@ -419,7 +427,7 @@ impl Browser {
             cx.stop_propagation();
             return;
         }
-        if self.commands && !k.modifiers.platform {
+        if self.commands && !primary {
             match k.key.as_str() {
                 "escape" => self.toggle_palette(w, cx),
                 "down" => {
@@ -434,7 +442,7 @@ impl Browser {
             cx.notify();
             return;
         }
-        match (k.modifiers.platform, k.key.as_str()) {
+        match (primary, k.key.as_str()) {
             (true, "backspace" | "delete") if !self.commands && self.query.is_empty() => {
                 self.act("Move to Trash", w, cx)
             }
